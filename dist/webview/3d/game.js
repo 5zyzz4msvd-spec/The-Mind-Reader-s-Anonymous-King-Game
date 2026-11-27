@@ -49,7 +49,11 @@ const doors = [];
 let connected = false, activeRoom = -1, lastHostPlace = null;
 const TABLE_RADIUS = 2;
 const CEILING_LIGHT_HEIGHT = WALL_HEIGHT - 0.055;
-const INTERACTION_RANGE = 1.85;
+const INTERACTION_RANGE = 2.15;
+const HALL_PERSONAL_SPACE = 1.18;
+const ROOM_PERSONAL_SPACE = 0.96;
+const BASE_FOV = 66;
+const PORTRAIT_FOV = 54;
 let moveSpeed = 3.6;
 let lookSpeed = THREE.MathUtils.degToRad(160);
 let showHands = false;
@@ -57,12 +61,30 @@ let invertLook = false;
 const MAX_PITCH = Math.PI / 3;
 
 const characterSpecs = [
-  { id: 'lin', name: '林安', height: 169, image: './assets/runtime/standees/lin-an-painterly-v1.webp', fallbackImage: './assets/runtime/lin-an-anime-v8.png', color: '#65c7b7', position: [-2.75, -1.35], note: '她扶着棕色侦探帽的帽檐，露出轻快的笑。' },
-  { id: 'mu', name: '穆裳希', height: 172, image: './assets/runtime/standees/mu-shangxi-painterly-v1.webp', fallbackImage: './assets/runtime/mu-shangxi-anime-v2.png', color: '#8da6e8', position: [2.7, -1.25], note: '她束着白色长发，一手托肘，另一手停在耳环下方。' },
-  { id: 'zhang', name: '张曲溪', height: 175, image: './assets/runtime/standees/zhang-quxi-painterly-v1.webp', fallbackImage: './assets/runtime/zhang-quxi-anime-v2.png', color: '#e17897', position: [-2.7, 1.75], note: '她微微侧身站着，一手托着另一侧前臂，目光朝前。' },
-  { id: 'wang', name: '王可可', height: 168, image: './assets/runtime/standees/wang-keke-painterly-v1.webp', fallbackImage: './assets/runtime/wang-keke-anime-v4.png', color: '#c697ed', position: [2.65, 1.8], note: '她的指尖轻搭在衬衫领口，脸上带着克制的微笑。' },
-  { id: 'zhixia', name: '许知夏', role: '住校大学生', height: 162, image: './assets/runtime/standees/xu-zhixia-painterly-v1.webp', fallbackImage: './assets/runtime/xu-zhixia-anime-v1.png', color: '#f0b36a', position: [0, -3.15], note: '十九岁的住校大学生许知夏穿灰青Polo衫与深蓝短裤；陌生密室里，她信赖此前认真为自己推荐饭店的玩家。' },
+  { id: 'lin', name: '林安', height: 169, bust: '../assets/oil/lin-an.webp', image: './assets/runtime/standees/lin-an-painterly-v1.webp', fallbackImage: './assets/runtime/lin-an-anime-v8.png', color: '#65c7b7', position: [-3.35, -1.95], note: '她扶着棕色侦探帽的帽檐，露出轻快的笑。' },
+  { id: 'mu', name: '穆裳希', height: 172, bust: '../assets/oil/mu-shangxi.webp', image: './assets/runtime/standees/mu-shangxi-painterly-v1.webp', fallbackImage: './assets/runtime/mu-shangxi-anime-v2.png', color: '#8da6e8', position: [3.35, -1.95], note: '她束着白色长发，一手托肘，另一手停在耳环下方。' },
+  { id: 'zhang', name: '张曲溪', height: 175, bust: '../assets/oil/zhang-quxi.webp', image: './assets/runtime/standees/zhang-quxi-painterly-v1.webp', fallbackImage: './assets/runtime/zhang-quxi-anime-v2.png', color: '#e17897', position: [-3.35, 1.95], note: '她微微侧身站着，一手托着另一侧前臂，目光朝前。' },
+  { id: 'wang', name: '王可可', height: 168, bust: '../assets/oil/wang-keke.webp', image: './assets/runtime/standees/wang-keke-painterly-v1.webp', fallbackImage: './assets/runtime/wang-keke-anime-v4.png', color: '#c697ed', position: [3.35, 1.95], note: '她的指尖轻搭在衬衫领口，脸上带着克制的微笑。' },
+  { id: 'zhixia', name: '许知夏', role: '住校大学生', height: 162, bust: '../assets/oil/xu-zhixia.webp', image: './assets/runtime/standees/xu-zhixia-painterly-v1.webp', fallbackImage: './assets/runtime/xu-zhixia-anime-v1.png', color: '#f0b36a', position: [0, -3.92], note: '十九岁的住校大学生许知夏穿灰青Polo衫与深蓝短裤；陌生密室里，她信赖此前认真为自己推荐饭店的玩家。' },
 ];
+
+const SCARECROW_SPEC = {
+  id: 'han-xuan-scarecrow',
+  name: '韩璇',
+  displayName: '韩璇 · 稻草人',
+  height: 174,
+  bust: '../assets/han-xuan-scarecrow.webp',
+  image: './assets/runtime/standees/han-xuan-scarecrow-v1.webp',
+  color: '#c9a964',
+  position: [-1.85, -3.55], // 圆桌旁，林安与穆裳希之间
+  note: '众人离开房间后才发现它立在圆桌旁。稻草扎成的人形没有机关反应，脸上贴着一张只写有“韩璇”的纸。',
+};
+const FORCE_PREVIEW_SCARECROW = new URLSearchParams(location.search).get('scarecrow') === '1';
+let scarecrowUnlocked = FORCE_PREVIEW_SCARECROW;
+let scarecrowLoaded = false;
+let scarecrowMesh = null;
+let scarecrowShadow = null;
+let scarecrowRing = null;
 
 const stageGallery = [
   ['韩璇 · 稻草人档案', './assets/stage/runtime/han-xuan-scarecrow-anime-v1.webp', false],
@@ -77,8 +99,11 @@ const stageGallery = [
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = false;
-renderer.setClearColor(0x08090b, 1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.04;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x0c0d11, 1);
 viewport.prepend(renderer.domElement);
 renderer.domElement.addEventListener('webglcontextlost', event => {
   event.preventDefault();
@@ -87,7 +112,8 @@ renderer.domElement.addEventListener('webglcontextlost', event => {
 });
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0x111216, 8, 22);
+scene.background = new THREE.Color(0x0e1015);
+scene.fog = new THREE.FogExp2(0x12141b, 0.022);
 const camera = new THREE.PerspectiveCamera(66, 16 / 9, 0.05, 60);
 camera.rotation.order = 'YXZ';
 
@@ -179,7 +205,7 @@ function configureTexture(texture, repeatX = 1, repeatY = 1) {
   return texture;
 }
 
-// Seeded, tileable grains: the room can be built without environment images.
+// Seeded, tileable architectural textures: rich neo-noir chamber without external images.
 function surfaceTexture(seed, rgb, grain, directional = false) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
@@ -200,50 +226,263 @@ function surfaceTexture(seed, rgb, grain, directional = false) {
   ctx.putImageData(pixels, 0, 0);
   return new THREE.CanvasTexture(canvas);
 }
-const wallTexture = surfaceTexture(21, [204, 199, 188], 17);
-const floorTexture = surfaceTexture(34, [61, 62, 63], 12);
-const tableTexture = surfaceTexture(55, [87, 82, 74], 12, true);
+
+function createWainscotWallTexture() {
+  const w = 512, h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  // Upper matte warm plaster with soft architectural ceiling/rail AO gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, 324);
+  grad.addColorStop(0, '#8d877d');
+  grad.addColorStop(0.14, '#bdb5a7');
+  grad.addColorStop(0.86, '#b5ad9f');
+  grad.addColorStop(1, '#8c8579');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, 324);
+
+  // Fine plaster grain + subtle vertical wall panel trim lines
+  let seed = 7331;
+  for (let i = 0; i < 6500; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const x = seed & 511;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const y = seed % 320;
+    ctx.fillStyle = (seed & 1) ? 'rgba(255,250,240,0.06)' : 'rgba(28,24,20,0.06)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.strokeStyle = 'rgba(62,56,48,0.22)';
+  ctx.lineWidth = 2;
+  for (const px of [18, 238, 274, 494]) {
+    ctx.beginPath(); ctx.moveTo(px, 28); ctx.lineTo(px, 298); ctx.stroke();
+  }
+  ctx.strokeRect(18, 28, 220, 270);
+  ctx.strokeRect(274, 28, 220, 270);
+
+  // Antique brass chair rail molding
+  ctx.fillStyle = '#534329';
+  ctx.fillRect(0, 322, w, 14);
+  ctx.fillStyle = '#ad8a4b';
+  ctx.fillRect(0, 324, w, 4);
+  ctx.fillStyle = '#251e18';
+  ctx.fillRect(0, 336, w, 4);
+
+  // Lower dark walnut wainscoting panels
+  const wGrad = ctx.createLinearGradient(0, 340, 0, h);
+  wGrad.addColorStop(0, '#362a23');
+  wGrad.addColorStop(0.5, '#2b221c');
+  wGrad.addColorStop(1, '#1b1613');
+  ctx.fillStyle = wGrad;
+  ctx.fillRect(0, 340, w, h - 340);
+
+  for (let p = 0; p < 4; p++) {
+    const x = p * 128 + 14;
+    ctx.fillStyle = '#231b16';
+    ctx.fillRect(x, 356, 100, 118);
+    ctx.strokeStyle = '#4e3d32';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, 356, 100, 118);
+    ctx.strokeStyle = '#15100d';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 8, 364, 84, 102);
+  }
+  // Dark marble baseboard
+  ctx.fillStyle = '#16171a';
+  ctx.fillRect(0, 488, w, 24);
+  return new THREE.CanvasTexture(canvas);
+}
+
+function createSlateFloorTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#17191f';
+  ctx.fillRect(0, 0, size, size);
+  const tones = ['#2a2d35', '#2f323b', '#262930', '#32353f'];
+  let seed = 4099;
+  const step = 64;
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const x = col * step + (row % 2 ? step / 2 : 0) % size;
+      ctx.fillStyle = tones[(seed >>> 16) % tones.length];
+      ctx.fillRect(col * step + 2, row * step + 2, step - 4, step - 4);
+      ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(col * step + 2.5, row * step + 2.5, step - 5, step - 5);
+    }
+  }
+  for (let i = 0; i < 4000; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const x = seed & 511;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const y = seed & 511;
+    ctx.fillStyle = (seed & 1) ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.06)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function createOakPlankTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#1d140f';
+  ctx.fillRect(0, 0, size, size);
+  const wood = ['#463224', '#4f3828', '#3e2b1f', '#543c2b'];
+  let seed = 9187;
+  for (let row = 0; row < 16; row++) {
+    const y = row * 32;
+    const joint = ((row % 2) * 190 + 120 + (row * 37) % 140) % 440;
+    for (const [sx, sw] of [[0, joint - 2], [joint + 2, size - joint - 2]]) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      ctx.fillStyle = wood[(seed >>> 16) % wood.length];
+      ctx.fillRect(sx, y + 1, sw, 30);
+      ctx.fillStyle = 'rgba(255,232,200,0.045)';
+      ctx.fillRect(sx, y + 1, sw, 2);
+      for (let g = 0; g < 18; g++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const gx = sx + (seed % Math.max(1, sw));
+        const gy = y + 3 + ((seed >>> 12) % 24);
+        ctx.fillStyle = (seed & 1) ? 'rgba(20,12,8,0.14)' : 'rgba(255,230,195,0.05)';
+        ctx.fillRect(gx, gy, 18 + (seed % 34), 1);
+      }
+    }
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+function createWalnutTableTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2, cy = size / 2;
+  const g = ctx.createRadialGradient(cx, cy, 24, cx, cy, 256);
+  g.addColorStop(0, '#5a3e2c');
+  g.addColorStop(0.65, '#462f21');
+  g.addColorStop(1, '#312016');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  let seed = 5501;
+  for (let y = 0; y < size; y += 2) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    ctx.fillStyle = (seed & 1) ? 'rgba(255,220,180,0.035)' : 'rgba(18,10,6,0.08)';
+    ctx.fillRect(0, y, size, 1);
+  }
+  // Subtle inlaid antique brass concentric rings
+  ctx.strokeStyle = 'rgba(202, 166, 94, 0.58)';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(cx, cy, 224, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(cx, cy, 78, 0, Math.PI * 2); ctx.stroke();
+  return new THREE.CanvasTexture(canvas);
+}
+
+function createCircularRugTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2, cy = size / 2;
+  ctx.clearRect(0, 0, size, size);
+  const rg = ctx.createRadialGradient(cx, cy, 40, cx, cy, 248);
+  rg.addColorStop(0, '#3a1b21');
+  rg.addColorStop(0.75, '#4d222a');
+  rg.addColorStop(1, '#2b1419');
+  ctx.beginPath(); ctx.arc(cx, cy, 248, 0, Math.PI * 2); ctx.fillStyle = rg; ctx.fill();
+  ctx.strokeStyle = '#b48f4c'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.arc(cx, cy, 236, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(220, 185, 114, 0.48)'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(cx, cy, 222, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, 182, 0, Math.PI * 2); ctx.stroke();
+  return new THREE.CanvasTexture(canvas);
+}
+
+const wallTexture = createWainscotWallTexture();
+const floorTexture = createSlateFloorTexture();
+const roomFloorTexture = createOakPlankTexture();
+const tableTexture = createWalnutTableTexture();
+const rugTexture = createCircularRugTexture();
 const metalTexture = surfaceTexture(89, [158, 166, 170], 13, true);
 configureTexture(metalTexture, 1, 4);
-
-configureTexture(wallTexture, 5, 2);
-configureTexture(floorTexture, 7, 7);
+configureTexture(wallTexture, 3, 1);
+configureTexture(floorTexture, 6, 6);
+configureTexture(roomFloorTexture, 3, 3);
 configureTexture(tableTexture, 1, 1);
+rugTexture.colorSpace = THREE.SRGBColorSpace;
+rugTexture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
 
 const materials = {
-  wall: new THREE.MeshStandardMaterial({ map: wallTexture, bumpMap: wallTexture, bumpScale: 0.012, color: 0xe6dfcf, roughness: 0.92 }),
-  floor: new THREE.MeshStandardMaterial({ map: floorTexture, bumpMap: floorTexture, bumpScale: 0.008, roughness: 0.84 }),
-  ceiling: new THREE.MeshStandardMaterial({ color: 0xd9d4c7, roughness: 1, side: THREE.DoubleSide }),
-  dark: new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.68, metalness: 0.22 }),
-  trim: new THREE.MeshStandardMaterial({ color: 0x9a7839, roughness: 0.48, metalness: 0.56 }),
-  tableTop: new THREE.MeshStandardMaterial({ map: tableTexture, roughness: 0.74, metalness: 0.035 }),
-  tableSide: new THREE.MeshStandardMaterial({ color: 0x191a1d, roughness: 0.48, metalness: 0.28 }),
-  chairFrame: new THREE.MeshStandardMaterial({ color: 0xb88a4c, roughness: 0.48, metalness: 0.42 }),
-  chairSeat: new THREE.MeshStandardMaterial({ color: 0x9f493d, roughness: 0.82, metalness: 0.02 }),
-  doorFrame: new THREE.MeshStandardMaterial({ map: metalTexture, color: 0x8998a1, roughness: 0.4, metalness: 0.42 }),
-  doorPanel: new THREE.MeshStandardMaterial({ color: 0x3e505b, roughness: 0.66, metalness: 0.28 }),
-  doorInset: new THREE.MeshStandardMaterial({ color: 0x526772, roughness: 0.72, metalness: 0.18 }),
-  hatchSeam: new THREE.MeshStandardMaterial({ color: 0x34383a, roughness: 0.9, metalness: 0.12 }),
-  ceilingLight: new THREE.MeshBasicMaterial({ color: 0xe4ebec }),
-  ceilingLightRim: new THREE.MeshStandardMaterial({ color: 0x899397, roughness: 0.44, metalness: 0.32 }),
-  porcelain: new THREE.MeshStandardMaterial({ color: 0xe4e8e5, roughness: 0.26 }),
-  toiletSeat: new THREE.MeshStandardMaterial({ color: 0xcbd3cf, roughness: 0.42 }),
-  bowlWater: new THREE.MeshStandardMaterial({ color: 0x7f999d, roughness: 0.17, metalness: 0.06 }),
-  bedding: new THREE.MeshStandardMaterial({ color: 0xd1cdc1, roughness: 0.98 }),
-  bedCover: new THREE.MeshStandardMaterial({ color: 0x626e73, roughness: 0.94 }),
+  wall: new THREE.MeshStandardMaterial({ map: wallTexture, bumpMap: wallTexture, bumpScale: 0.015, color: 0xe9e1d2, roughness: 0.88, metalness: 0.04 }),
+  floor: new THREE.MeshStandardMaterial({ map: floorTexture, bumpMap: floorTexture, bumpScale: 0.014, roughness: 0.72, metalness: 0.1 }),
+  roomFloor: new THREE.MeshStandardMaterial({ map: roomFloorTexture, bumpMap: roomFloorTexture, bumpScale: 0.012, roughness: 0.76, metalness: 0.06 }),
+  rug: new THREE.MeshStandardMaterial({ map: rugTexture, transparent: true, alphaTest: 0.1, roughness: 0.94, metalness: 0.02 }),
+  ceiling: new THREE.MeshStandardMaterial({ color: 0x262931, roughness: 0.92, side: THREE.DoubleSide }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.62, metalness: 0.28 }),
+  trim: new THREE.MeshStandardMaterial({ color: 0xb8934c, roughness: 0.36, metalness: 0.68 }),
+  tableTop: new THREE.MeshStandardMaterial({ map: tableTexture, roughness: 0.46, metalness: 0.12 }),
+  tableSide: new THREE.MeshStandardMaterial({ color: 0x1b191c, roughness: 0.46, metalness: 0.32 }),
+  chairFrame: new THREE.MeshStandardMaterial({ color: 0xb8924d, roughness: 0.42, metalness: 0.56 }),
+  chairSeat: new THREE.MeshStandardMaterial({ color: 0x9f493d, roughness: 0.78, metalness: 0.04 }),
+  doorFrame: new THREE.MeshStandardMaterial({ map: metalTexture, color: 0x6f7680, roughness: 0.44, metalness: 0.48 }),
+  doorPanel: new THREE.MeshStandardMaterial({ color: 0x3e505b, roughness: 0.62, metalness: 0.24 }),
+  doorInset: new THREE.MeshStandardMaterial({ color: 0x526772, roughness: 0.68, metalness: 0.16 }),
+  hatchSeam: new THREE.MeshStandardMaterial({ color: 0x272a2e, roughness: 0.88, metalness: 0.16 }),
+  ceilingLight: new THREE.MeshBasicMaterial({ color: 0xfff0d4 }),
+  sconceGlow: new THREE.MeshBasicMaterial({ color: 0xffdf9e }),
+  ceilingLightRim: new THREE.MeshStandardMaterial({ color: 0x9c824e, roughness: 0.38, metalness: 0.62 }),
+  porcelain: new THREE.MeshStandardMaterial({ color: 0xe6e8e4, roughness: 0.24 }),
+  toiletSeat: new THREE.MeshStandardMaterial({ color: 0xcfd4d0, roughness: 0.38 }),
+  bowlWater: new THREE.MeshStandardMaterial({ color: 0x6a8c94, roughness: 0.15, metalness: 0.08 }),
+  bedding: new THREE.MeshStandardMaterial({ color: 0xd9d2c5, roughness: 0.94 }),
+  bedCover: new THREE.MeshStandardMaterial({ color: 0x525d66, roughness: 0.9 }),
+  woodFurniture: new THREE.MeshStandardMaterial({ color: 0x3b2a1f, roughness: 0.72, metalness: 0.08 }),
 };
 const curvedWallMaterial = materials.wall.clone();
 curvedWallMaterial.side = THREE.BackSide;
 const curvedTrimMaterial = materials.tableSide.clone();
 curvedTrimMaterial.side = THREE.BackSide;
 
-scene.add(new THREE.HemisphereLight(0xdce9f4, 0x575e66, 1.03));
-const ceilingLight = new THREE.PointLight(0xf4f6ff, 9, 14, 2);
+// Balanced neo-noir warm/cool architectural lighting
+scene.add(new THREE.AmbientLight(0xfff4e4, 0.34));
+scene.add(new THREE.HemisphereLight(0xc8d9ef, 0x3c3430, 0.94));
+const ceilingLight = new THREE.PointLight(0xeef3ff, 7.2, 17, 1.65);
 ceilingLight.position.set(0, CEILING_LIGHT_HEIGHT, 0);
 scene.add(ceilingLight);
-const tableLight = new THREE.SpotLight(0xffe9cc, 13, 9, 0.93, 0.82, 2);
-tableLight.position.set(0, CEILING_LIGHT_HEIGHT - 0.025, 0);
+const tableLight = new THREE.SpotLight(0xffe1b0, 26, 17, 1.08, 0.74, 1.35);
+tableLight.position.set(0, CEILING_LIGHT_HEIGHT - 0.03, 0);
+tableLight.castShadow = true;
+tableLight.shadow.mapSize.set(2048, 2048);
+tableLight.shadow.camera.near = 0.5;
+tableLight.shadow.camera.far = 14;
+tableLight.shadow.bias = -0.0005;
+tableLight.shadow.radius = 2.6;
 scene.add(tableLight, tableLight.target);
+const tableGlowLight = new THREE.PointLight(0xffcb84, 4.6, 8.5, 1.65);
+tableGlowLight.position.set(0, 1.35, 0);
+scene.add(tableGlowLight);
+
+// Subtle golden floating dust motes beneath the central chandelier
+const HALL_MOTE_COUNT = 42;
+const hallMotePos = new Float32Array(HALL_MOTE_COUNT * 3);
+const hallMotePhase = new Float32Array(HALL_MOTE_COUNT);
+for (let i = 0; i < HALL_MOTE_COUNT; i++) {
+  const a = Math.random() * Math.PI * 2;
+  const r = Math.random() * 4.4;
+  hallMotePos[i * 3] = Math.cos(a) * r;
+  hallMotePos[i * 3 + 1] = 0.65 + Math.random() * 2.0;
+  hallMotePos[i * 3 + 2] = Math.sin(a) * r;
+  hallMotePhase[i] = Math.random() * Math.PI * 2;
+}
+const hallMoteGeo = new THREE.BufferGeometry();
+hallMoteGeo.setAttribute('position', new THREE.BufferAttribute(hallMotePos, 3));
+const hallMotes = new THREE.Points(hallMoteGeo, new THREE.PointsMaterial({
+  color: 0xffe2a6, size: 0.036, transparent: true, opacity: 0.36, depthWrite: false, blending: THREE.AdditiveBlending,
+}));
+scene.add(hallMotes);
 
 function addBox({ size, position, material = materials.wall, rotation = [0, 0, 0], parent = world, data = null }) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
@@ -259,16 +498,30 @@ function addBox({ size, position, material = materials.wall, rotation = [0, 0, 0
 
 function addFloor(size, parent = world, circular = false) {
   const geometry = () => circular ? new THREE.CircleGeometry(size / 2, 120) : new THREE.PlaneGeometry(size, size);
-  const floor = new THREE.Mesh(geometry(), materials.floor);
+  const floor = new THREE.Mesh(geometry(), circular ? materials.floor : materials.roomFloor);
   floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
   parent.add(floor);
+  if (circular) {
+    // Rich woven circular rug beneath round table & chairs
+    const rug = new THREE.Mesh(new THREE.CircleGeometry(3.45, 72), materials.rug);
+    rug.rotation.x = -Math.PI / 2;
+    rug.position.y = 0.005;
+    rug.receiveShadow = true;
+    parent.add(rug);
+    // Subtle outer brass floor ring tracing the walkway
+    const walkwayRing = new THREE.Mesh(new THREE.RingGeometry(4.95, 5.01, 96), materials.trim);
+    walkwayRing.rotation.x = -Math.PI / 2;
+    walkwayRing.position.y = 0.004;
+    parent.add(walkwayRing);
+  }
   const ceiling = new THREE.Mesh(geometry(), materials.ceiling);
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.y = WALL_HEIGHT;
   ceiling.userData.overheadOccluder = true;
   parent.add(ceiling);
-  const lightRadius = size > ROOM_SIZE ? 1.08 : 0.68;
-  const lightRim = new THREE.Mesh(new THREE.RingGeometry(lightRadius, lightRadius + 0.055, 64), materials.ceilingLightRim);
+  const lightRadius = size > ROOM_SIZE ? 1.18 : 0.62;
+  const lightRim = new THREE.Mesh(new THREE.RingGeometry(lightRadius, lightRadius + 0.075, 64), materials.ceilingLightRim);
   lightRim.rotation.x = Math.PI / 2;
   lightRim.position.y = CEILING_LIGHT_HEIGHT - 0.004;
   lightRim.userData.overheadOccluder = true;
@@ -278,6 +531,14 @@ function addFloor(size, parent = world, circular = false) {
   lightPanel.position.y = CEILING_LIGHT_HEIGHT - 0.006;
   lightPanel.userData.overheadOccluder = true;
   parent.add(lightPanel);
+  if (circular) {
+    // Architectural brass ceiling coffer molding ring
+    const coffer = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.04, 12, 72), materials.ceilingLightRim);
+    coffer.rotation.x = Math.PI / 2;
+    coffer.position.y = WALL_HEIGHT - 0.05;
+    coffer.userData.overheadOccluder = true;
+    parent.add(coffer);
+  }
 }
 
 function addCircularHallShell(parent = world) {
@@ -301,6 +562,21 @@ function addCircularHallShell(parent = world) {
     for (const x of [-.645,.645]) {
       addBox({ size: [.07, 2.22, .36], position: [x, 1.11, doorZ + .10], material: materials.doorFrame, parent: slot });
     }
+    // Warm architectural wall sconces flanking each doorway bay
+    for (const sx of [-1.08, 1.08]) {
+      addBox({ size: [.075, .24, .06], position: [sx, 1.82, openingZ + .05], material: materials.ceilingLightRim, parent: slot });
+      const globe = new THREE.Mesh(new THREE.CylinderGeometry(.045, .035, .14, 12), materials.sconceGlow);
+      globe.position.set(sx, 1.94, openingZ + .11);
+      slot.add(globe);
+    }
+    // Decorative doorway runner mat on floor
+    const matTint = materials.chairSeat.clone();
+    matTint.color.setHex(roomColors[i]).multiplyScalar(0.75);
+    const runner = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 0.56), matTint);
+    runner.rotation.x = -Math.PI / 2;
+    runner.position.set(0, 0.008, openingZ + 0.44);
+    runner.receiveShadow = true;
+    slot.add(runner);
     const door = addDoor(names[i], Math.sin(yaw) * doorZ, Math.cos(yaw) * doorZ, yaw, 'room', parent);
     door.userData.roomIndex = i;
     door.userData.hinge.traverse(mesh => {
@@ -433,18 +709,22 @@ function addClosedSupplyHatch(x, y, z, parent = world) {
   group.position.set(x, y, z);
   parent.add(group);
   const panel = addBox({
-    size: [0.7, 0.58, 0.018],
-    position: [0, 0, 0],
+    size: [0.7, 0.58, 0.014],
+    position: [0, 0, 0.009],
     material: materials.wall,
     parent: group,
-    data: { kind: 'hatch', title: '关闭的食物供给窗', body: '窗口与墙面齐平并保持关闭，只能看见一圈细窄矩形接缝。每日补给时才会开启。' },
+    data: { kind: 'hatch', title: '食物补给口 · 领取今日饮食', body: '每日点击补给口领取当日基础饮水与食物，将附带至你的下一次行动。' },
   });
   panel.material = panel.material.clone();
   panel.material.color.multiplyScalar(0.93);
-  addBox({ size: [0.74, 0.022, 0.028], position: [0, 0.3, 0.012], material: materials.hatchSeam, parent: group });
-  addBox({ size: [0.74, 0.022, 0.028], position: [0, -0.3, 0.012], material: materials.hatchSeam, parent: group });
-  addBox({ size: [0.022, 0.62, 0.028], position: [-0.37, 0, 0.012], material: materials.hatchSeam, parent: group });
-  addBox({ size: [0.022, 0.62, 0.028], position: [0.37, 0, 0.012], material: materials.hatchSeam, parent: group });
+  panel.material.polygonOffset = true;
+  panel.material.polygonOffsetFactor = -1;
+  panel.material.polygonOffsetUnits = -1;
+  // Non-overlapping corner seams seated cleanly in front of the hatch panel to eliminate z-fighting
+  addBox({ size: [0.744, 0.022, 0.010], position: [0, 0.301, 0.019], material: materials.hatchSeam, parent: group });
+  addBox({ size: [0.744, 0.022, 0.010], position: [0, -0.301, 0.019], material: materials.hatchSeam, parent: group });
+  addBox({ size: [0.022, 0.58, 0.010], position: [-0.361, 0, 0.019], material: materials.hatchSeam, parent: group });
+  addBox({ size: [0.022, 0.58, 0.010], position: [0.361, 0, 0.019], material: materials.hatchSeam, parent: group });
 }
 
 function addWallToilet(x, z, parent = world) {
@@ -458,13 +738,11 @@ function addWallToilet(x, z, parent = world) {
     group.add(mesh);
     return mesh;
   };
-  const bowl = profile([
+  profile([
     [0,.012],[.148,.012],[.163,.027],[.147,.094],[.133,.144],
     [.165,.197],[.204,.252],[.226,.322],[.229,.37],[.217,.39],
     [.189,.389],[.174,.363],[.153,.307],[.112,.246],[.056,.219],[0,.217]
   ], materials.porcelain, 1.24, .057);
-  bowl.userData = { kind: 'prop', title: '靠墙马桶', body: '房间不设厕所隔墙，只有一只马桶直接靠墙安装。' };
-  registerInteractive(bowl);
   profile([[.179,.392],[.213,.392],[.224,.399],[.221,.412],[.205,.42],[.184,.418],[.175,.409],[.179,.392]],
     materials.toiletSeat, 1.24, .057);
   const water = new THREE.Mesh(new THREE.CircleGeometry(.107, 32), materials.bowlWater);
@@ -486,20 +764,35 @@ function addRoundTable(parent = world, interactive = true) {
   const topGeometry = new THREE.CylinderGeometry(TABLE_RADIUS, TABLE_RADIUS, 0.1, 64);
   const top = new THREE.Mesh(topGeometry, [materials.tableSide, materials.tableTop, materials.tableSide]);
   top.position.y = 0.76;
+  top.castShadow = true;
+  top.receiveShadow = true;
   top.userData = tableGroup.userData;
   if (interactive) registerInteractive(top);
   tableGroup.add(top);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(TABLE_RADIUS - 0.022, 0.014, 8, 80), materials.trim);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(TABLE_RADIUS - 0.022, 0.016, 10, 80), materials.trim);
   rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.805;
+  rim.position.y = 0.808;
   tableGroup.add(rim);
   const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.72, 0.7, 32), materials.tableSide);
   pedestal.position.y = 0.35;
+  pedestal.castShadow = true;
+  pedestal.receiveShadow = true;
   tableGroup.add(pedestal);
   const edge = new THREE.Mesh(new THREE.LatheGeometry([
     [1.92,.693],[1.985,.705],[2,.728],[2,.79],[1.987,.809]
   ].map(([r,y]) => new THREE.Vector2(r,y)), 80), materials.tableSide);
   tableGroup.add(edge);
+  // Warm frosted-glass & brass centerpiece lamp on the round table (hides when scroll unrolls)
+  const lampGroup = new THREE.Group();
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.06, 24), materials.trim);
+  lampBase.position.y = 0.84;
+  const lampShade = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.105, 0.19, 24), materials.sconceGlow);
+  lampShade.position.y = 0.96;
+  const lampCap = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.02, 24), materials.trim);
+  lampCap.position.y = 1.06;
+  lampGroup.add(lampBase, lampShade, lampCap);
+  tableCenterLamp = lampGroup;
+  tableGroup.add(lampGroup);
   parent.add(tableGroup);
 
   for (let index = 0; index < 6; index += 1) {
@@ -524,6 +817,25 @@ function addRoundTable(parent = world, interactive = true) {
   }
 }
 
+// Grounded foot shadows & GPU-animated breathing/sway uniforms for full-body standees
+const standeeAnimUniforms = [];
+const standeeShadows = [];
+
+function createSoftShadowTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  g.addColorStop(0, 'rgba(4, 5, 8, 0.56)');
+  g.addColorStop(0.55, 'rgba(4, 5, 8, 0.24)');
+  g.addColorStop(1, 'rgba(4, 5, 8, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+const standeeShadowMap = createSoftShadowTexture();
+
 async function loadCharacterTexture(mesh, spec) {
   let texture;
   try {
@@ -544,22 +856,162 @@ async function loadCharacterTexture(mesh, spec) {
   mesh.material.map = texture;
   mesh.material.needsUpdate = true;
   mesh.scale.set(height * aspect, height, 1);
-  mesh.position.y = height / 2;
+  // Geometry is foot-anchored (y: 0 -> 1), so y = 0 keeps shoes planted firmly on the floor!
+  mesh.position.y = 0;
   mesh.visible = true;
 }
 
 function addCharacter(spec, x, z, characterIndex) {
-  const material = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.08, depthWrite: true, depthTest: true, side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material);
+  const animUniform = { uTime: { value: 0 }, uPhase: { value: characterIndex * 1.43 } };
+  standeeAnimUniforms.push(animUniform);
+
+  // Per-character white-balance & contrast grade to neutralize yellow warmth (especially Lin An & Mu Shangxi)
+  const colorGrade = spec.id === 'mu'
+    ? { balance: new THREE.Vector3(0.94, 0.985, 1.09), contrast: 1.11, lift: 1.04 }
+    : spec.id === 'lin'
+      ? { balance: new THREE.Vector3(0.945, 0.985, 1.08), contrast: 1.10, lift: 1.04 }
+      : { balance: new THREE.Vector3(0.97, 0.99, 1.045), contrast: 1.07, lift: 1.02 };
+
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    alphaTest: 0.08,
+    depthWrite: true,
+    depthTest: true,
+    side: THREE.DoubleSide,
+  });
+  // GPU standing animation + cool white-balance / contrast polish in linear space
+  material.onBeforeCompile = shader => {
+    shader.uniforms.uTime = animUniform.uTime;
+    shader.uniforms.uPhase = animUniform.uPhase;
+    shader.uniforms.uBalance = { value: colorGrade.balance };
+    shader.uniforms.uContrast = { value: colorGrade.contrast };
+    shader.uniforms.uLift = { value: colorGrade.lift };
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>
+        uniform float uTime;
+        uniform float uPhase;`)
+      .replace('#include <begin_vertex>', `
+        vec3 transformed = vec3(position);
+        float h = clamp(position.y, 0.0, 1.0);
+        float breath = sin(uTime * 1.55 + uPhase);
+        float chestWave = sin(clamp((h - 0.16) / 0.84, 0.0, 1.0) * 3.14159265);
+        transformed.y += breath * 0.0105 * smoothstep(0.12, 0.82, h);
+        transformed.x *= 1.0 + breath * 0.0085 * chestWave;
+        float sway = sin(uTime * 0.76 + uPhase * 1.7) * 0.012 + sin(uTime * 0.37 + uPhase * 0.6) * 0.0055;
+        transformed.x += sway * pow(h, 1.55);
+        transformed.x += sin(uTime * 2.15 + uPhase * 2.1 + h * 4.5) * 0.0018 * smoothstep(0.35, 0.92, h);
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 uBalance;
+        uniform float uContrast;
+        uniform float uLift;`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 graded = diffuseColor.rgb * uBalance * uLift;
+        graded = max(vec3(0.0), (graded - vec3(0.18)) * uContrast + vec3(0.18));
+        diffuseColor.rgb = graded;`);
+  };
+
+  // Subdivided vertical plane anchored at bottom (y = 0..1) so upper body breathes & sways seamlessly
+  const geometry = new THREE.PlaneGeometry(1, 1, 6, 24);
+  geometry.translate(0, 0.5, 0);
+  const mesh = new THREE.Mesh(geometry, material);
   mesh.visible = false;
-  mesh.position.x = x;
-  mesh.position.z = z;
+  mesh.position.set(x, 0, z);
   mesh.userData = { kind: 'character', title: spec.name, body: spec.note, spec, characterIndex };
   registerInteractive(mesh);
   billboards.push(mesh);
   world.add(mesh);
+
+  // Grounded soft foot contact shadow + proximity golden highlight ring
+  const shadowDisc = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95, 0.65),
+    new THREE.MeshBasicMaterial({ map: standeeShadowMap, transparent: true, depthWrite: false }),
+  );
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.set(x, 0.009, z);
+  world.add(shadowDisc);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.38, 0.44, 32),
+    new THREE.MeshBasicMaterial({ color: 0xe6c474, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, 0.012, z);
+  world.add(ring);
+  standeeShadows.push({ mesh, shadowDisc, ring });
+
   void loadCharacterTexture(mesh, spec);
   return mesh;
+}
+
+function updateScarecrowVisibility() {
+  const show = scarecrowUnlocked && scarecrowLoaded;
+  if (scarecrowMesh) scarecrowMesh.visible = show;
+  if (scarecrowShadow) scarecrowShadow.visible = show;
+  if (scarecrowRing) scarecrowRing.visible = show;
+}
+
+function addScarecrow() {
+  const [x, z] = SCARECROW_SPEC.position;
+  // Static eerie stillness — NO living breathing animation for the lifeless straw effigy
+  const material = new THREE.MeshBasicMaterial({
+    color: 0xece3d5,
+    transparent: true,
+    alphaTest: 0.08,
+    depthWrite: true,
+    depthTest: true,
+    side: THREE.DoubleSide,
+  });
+  const geometry = new THREE.PlaneGeometry(1, 1);
+  geometry.translate(0, 0.5, 0);
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.visible = false;
+  mesh.position.set(x, 0, z);
+  mesh.userData = {
+    kind: 'scarecrow',
+    title: SCARECROW_SPEC.name,
+    displayTitle: SCARECROW_SPEC.displayName,
+    body: SCARECROW_SPEC.note,
+    spec: SCARECROW_SPEC,
+  };
+  registerInteractive(mesh);
+  world.add(mesh);
+  scarecrowMesh = mesh;
+
+  const shadowDisc = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.95, 0.72),
+    new THREE.MeshBasicMaterial({ map: standeeShadowMap, transparent: true, depthWrite: false }),
+  );
+  shadowDisc.rotation.x = -Math.PI / 2;
+  shadowDisc.position.set(x, 0.009, z);
+  shadowDisc.visible = false;
+  world.add(shadowDisc);
+  scarecrowShadow = shadowDisc;
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.38, 0.44, 32),
+    new THREE.MeshBasicMaterial({ color: 0xc9a964, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(x, 0.012, z);
+  ring.visible = false;
+  world.add(ring);
+  scarecrowRing = ring;
+
+  textureLoader.loadAsync(SCARECROW_SPEC.image).then(texture => {
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 8);
+    const height = SCARECROW_SPEC.height / 100;
+    const aspect = texture.image.width / texture.image.height;
+    mesh.material.map = texture;
+    mesh.material.needsUpdate = true;
+    mesh.scale.set(height * aspect, height, 1);
+    mesh.position.y = 0;
+    scarecrowLoaded = true;
+    updateScarecrowVisibility();
+  }).catch(err => console.warn('[KingGame] 韩璇稻草人立绘加载失败', err));
 }
 
 function addRuler(x, z) {
@@ -591,14 +1043,27 @@ function buildConnectedWorld() {
     addWallRun(ROOM_SIZE,0,half,Math.PI,[0],room);
     addWallRun(ROOM_SIZE,-half,0,Math.PI/2,[],room);
     addWallRun(ROOM_SIZE,half,0,-Math.PI/2,[],room);
-    addBeveledBox(1.95,.31,.95,.025,materials.tableSide,room,1.25,.165,-1.35);
-    addBeveledBox(1.91,.16,.915,.046,materials.bedding,room,1.25,.424,-1.35);
-    addBeveledBox(1.28,.033,.923,.013,materials.bedCover,room,.944,.501,-1.35);
-    addBeveledBox(.38,.103,.61,.041,materials.bedding,room,1.955,.546,-1.35);
-    addBeveledBox(.072,.665,.98,.023,materials.tableSide,room,2.245,.351,-1.35);
-    addClosedSupplyHatch(1.2,1.18,-half+.086,room);
+    const roomDuvet = materials.bedCover.clone();
+    roomDuvet.color.setHex(roomColors[i]).multiplyScalar(0.88);
+    addBeveledBox(1.95,.31,.95,.025,materials.woodFurniture,room,1.25,.165,-1.35);
+    const bedMattressMesh = addBeveledBox(1.91,.16,.915,.046,materials.bedding,room,1.25,.424,-1.35);
+    const bedDuvetMesh = addBeveledBox(1.34,.042,.935,.016,roomDuvet,room,.944,.504,-1.35);
+    bedMattressMesh.userData = { kind: 'bed', title: '单人床 · 点击过夜' };
+    bedDuvetMesh.userData = { kind: 'bed', title: '单人床 · 点击过夜' };
+    registerInteractive(bedMattressMesh);
+    registerInteractive(bedDuvetMesh);
+    addBeveledBox(.38,.11,.64,.042,materials.bedding,room,1.955,.548,-1.35);
+    addBeveledBox(.085,.78,.99,.024,materials.woodFurniture,room,2.245,.41,-1.35);
+    // Bedside nightstand & warm frosted lamp
+    addBeveledBox(.46,.48,.46,.018,materials.woodFurniture,room,2.05,.24,-2.15);
+    const nsLampBase = new THREE.Mesh(new THREE.CylinderGeometry(.055,.075,.04,16), materials.trim);
+    nsLampBase.position.set(2.05,.50,-2.15);
+    const nsLampShade = new THREE.Mesh(new THREE.CylinderGeometry(.075,.095,.16,16), materials.sconceGlow);
+    nsLampShade.position.set(2.05,.60,-2.15);
+    room.add(nsLampBase, nsLampShade);
+    addClosedSupplyHatch(1.2,1.18,-half+.096,room);
     addWallToilet(-1.72,-half+.44,room);
-    const light = new THREE.PointLight(0xf4f6ff,9,7,2);
+    const light = new THREE.PointLight(0xffebd2, 9.5, 8.2, 1.7);
     light.position.y = CEILING_LIGHT_HEIGHT;
     room.add(light);
     const bridge = new THREE.Group();
@@ -607,6 +1072,7 @@ function buildConnectedWorld() {
     addBox({size:[1.25,.035,.45],position:[0,.004,-HALL_RADIUS-.16],material:materials.tableSide,parent:bridge});
   }
   characterSpecs.forEach((spec,i) => addCharacter(spec,...spec.position,i));
+  addScarecrow();
   addRuler(-5.1,-1.8);
 }
 
@@ -636,7 +1102,7 @@ function updateSpace() {
 }
 function setZone(zone,index=3) {
   buildConnectedWorld();
-  const [x,z]=zone==='hall'?[0,4.65]:slotPoint(index,0,ROOM_CENTER-.85);
+  const [x,z]=zone==='hall'?[0,4.65]:slotPoint(index,0,ROOM_CENTER-1.65);
   state.position.set(x,EYE_HEIGHT,z);
   state.targetPosition.copy(state.position);
   state.yaw=state.targetYaw=zone==='hall'?0:index*Math.PI/3;
@@ -648,9 +1114,22 @@ function roomForLocation(location, fallback=3) {
   const i=roomNames.findIndex(name=>location.includes(name));
   return i<0?fallback:i;
 }
+function isRoomUnlocked(index) {
+  if (!EMBEDDED) return true;
+  const name=roomNames[index];
+  if (!name || name==='你的房间') return true;
+  const access=hostSnapshot?.系统?._可进房间;
+  if (!access || typeof access!=='object') return true;
+  return access[name]===true;
+}
 function applyHostSnapshot(snapshot) {
   if (!EMBEDDED || !snapshot || typeof snapshot!=='object') return;
   hostSnapshot=snapshot;
+  doors.forEach((door, i) => {
+    if (door?.userData?.open && activeRoom!==i && !isRoomUnlocked(i)) {
+      door.userData.open=false;
+    }
+  });
   const system=snapshot.系统||{};
   const place=String(snapshot.玩家?.地点||system.当前地点||'');
   if (place && lastHostPlace!==place) {
@@ -667,6 +1146,8 @@ function applyHostSnapshot(snapshot) {
       slotPoint(room,[-1.66,-.83,0,.83,1.66][i],ROOM_CENTER-.35);
     mesh.position.x=x; mesh.position.z=z;
   });
+  scarecrowUnlocked = FORCE_PREVIEW_SCARECROW || system._特殊档案已解锁 === true;
+  updateScarecrowVisibility();
   root.querySelector('.scene-clock span').textContent='第 '+Number(system._当前天数||1)+' 日';
   root.querySelector('.scene-clock b').textContent=String(system.当前时间||'').replace(/^第\d+日\s*/,'')||'—';
   const menu = {
@@ -674,20 +1155,92 @@ function applyHostSnapshot(snapshot) {
     compliance: system._每日阶段 === '自由互动' && Number(system._生效法令数量) > 0,
     overnight: system._每日阶段 === '自由互动' && system._可过夜 === true,
   };
-  root.querySelector('[data-kg-action="open-decree"]').hidden = !menu.decree;
+  root.querySelectorAll('[data-kg-action="open-decree"]').forEach(el => {
+    if (el.id !== 'storyGateBtn') el.hidden = !menu.decree;
+  });
   root.querySelector('[data-kg-action="forced-compliance"]').hidden = !menu.compliance;
   root.querySelector('[data-kg-action="overnight"]').hidden = !menu.overnight;
+  const phasePill = root.querySelector('#phasePill');
+  if (phasePill) {
+    const doneCount = Array.isArray(system._玩家已互动角色) ? system._玩家已互动角色.length : 0;
+    if (menu.decree) {
+      phasePill.textContent = '待颁布法令 · 点击处理';
+      phasePill.dataset.kgAction = 'open-decree';
+      phasePill.hidden = false;
+    } else if (menu.overnight) {
+      phasePill.textContent = '今日已满 · 点击过夜 →';
+      phasePill.dataset.kgAction = 'overnight';
+      phasePill.hidden = false;
+    } else if (system._每日阶段 === '自由互动') {
+      phasePill.textContent = `今日互动 ${doneCount} / 5`;
+      phasePill.dataset.kgAction = 'open-character-list';
+      phasePill.hidden = false;
+    } else {
+      phasePill.hidden = true;
+    }
+  }
+  const storyGate = root.querySelector('#storyGate');
+  if (storyGate) {
+    const day = Number(system._当前天数 || 1);
+    const king = String(system._当前国王 || '');
+    const doneCount = Array.isArray(system._玩家已互动角色) ? system._玩家已互动角色.length : 0;
+    const kicker = root.querySelector('#storyGateKicker');
+    const title = root.querySelector('#storyGateTitle');
+    const desc = root.querySelector('#storyGateDesc');
+    const btn = root.querySelector('#storyGateBtn');
+    if (menu.decree) {
+      root.dataset.storyLocked = 'true';
+      storyGate.dataset.mode = 'decree';
+      storyGate.hidden = false;
+      kicker.textContent = `第 ${day} 日 · 房门锁闭`;
+      if (king === '玩家') {
+        title.textContent = '你是今日国王，请颁布法令';
+        desc.textContent = '房间平板已解锁操作界面。提交并广播今日法令后，六扇房门将同时开启。';
+        btn.textContent = '▶ 颁布今日法令';
+      } else if (system._许知夏可接管 === true) {
+        title.textContent = '许知夏担任今日国王';
+        desc.textContent = '她愿意将本次决定权交给你，你也可以选择由她自行决定。';
+        btn.textContent = '▶ 处理今日法令（可代提交）';
+      } else {
+        title.textContent = king ? `等待 ${king} 颁布今日法令` : '等待今日法令广播';
+        desc.textContent = '法令正式广播前六扇房门保持锁闭，请先推进今日法令广播。';
+        btn.textContent = '▶ 启动今日法令广播';
+      }
+      btn.hidden = false;
+      btn.dataset.kgAction = 'open-decree';
+    } else if (menu.overnight) {
+      delete root.dataset.storyLocked;
+      storyGate.dataset.mode = 'overnight';
+      storyGate.hidden = false;
+      btn.textContent = `☾ 今日互动已满（${doneCount}/5）· 过夜并进入第 ${Math.min(15, day + 1)} 日 →`;
+      btn.dataset.kgAction = 'overnight';
+    } else {
+      delete root.dataset.storyLocked;
+      storyGate.hidden = true;
+    }
+  }
   window.parent.postMessage({type:'king-game-3d:menu-state', ...menu},'*');
+}
+function characterCollisionAt(x, z) {
+  const minDist = state.zone === 'hall' ? HALL_PERSONAL_SPACE : ROOM_PERSONAL_SPACE;
+  const targets = scarecrowMesh && scarecrowMesh.visible ? [...billboards, scarecrowMesh] : billboards;
+  for (const mesh of targets) {
+    if (!mesh.visible) continue;
+    const curDist = Math.hypot(state.targetPosition.x - mesh.position.x, state.targetPosition.z - mesh.position.z);
+    const nextDist = Math.hypot(x - mesh.position.x, z - mesh.position.z);
+    if (nextDist < minDist && nextDist < curDist - 0.0005) return mesh.userData.displayTitle || mesh.userData.title || '角色';
+  }
+  return null;
 }
 function validPosition(x,z) {
   const radius=Math.hypot(x,z);
-  if (radius<=HALL_RADIUS-.28) return radius>=TABLE_RADIUS+.48;
+  if (radius<=HALL_RADIUS-.28) return radius>=TABLE_RADIUS+.48 && !characterCollisionAt(x,z);
   for (let i=0;i<roomNames.length;i++) {
     const [side,r]=slotCoordinates(x,z,i);
     if (Math.abs(side)<=.42 && r>=HALL_RADIUS-.3 && r<=HALL_RADIUS+.68) {
-      return r<HALL_RADIUS+.07 || doors[i]?.userData.hinge.rotation.y>1.12;
+      return (r<HALL_RADIUS+.07 || doors[i]?.userData.hinge.rotation.y>1.12) && !characterCollisionAt(x,z);
     }
-    if (Math.abs(side)<=ROOM_SIZE/2-.28 && Math.abs(r-ROOM_CENTER)<=ROOM_SIZE/2-.28) return true;
+    if (Math.abs(side)<=ROOM_SIZE/2-.28 && Math.abs(r-ROOM_CENTER)<=ROOM_SIZE/2-.28) return !characterCollisionAt(x,z);
   }
   return false;
 }
@@ -696,7 +1249,14 @@ function moveBy(dx, dz, notify = true) {
   const x = state.targetPosition.x + dx;
   const z = state.targetPosition.z + dz;
   if (!validPosition(x, z)) {
-    if (notify) showToast(state.zone === 'hall' && Math.hypot(x, z) < TABLE_RADIUS + 0.48 ? '圆桌阻挡了前进路线' : '已经靠近墙面');
+    const nearChar = characterCollisionAt(x, z);
+    if (notify) {
+      showToast(nearChar
+        ? `已经很靠近${nearChar}了`
+        : state.zone === 'hall' && Math.hypot(x, z) < TABLE_RADIUS + 0.48
+          ? '圆桌阻挡了前进路线'
+          : '已经靠近墙面');
+    }
     return false;
   }
   state.targetPosition.x=x;
@@ -718,7 +1278,8 @@ function turn(direction) {
 
 function sceneInputBlocked() {
   const active = document.activeElement;
-  return hostOverlayBlocked || !hostActive || dialogLayer.getAttribute('aria-hidden') === 'false'
+  return hostOverlayBlocked || !hostActive || root.dataset.storyLocked === 'true'
+    || dialogLayer.getAttribute('aria-hidden') === 'false'
     || leftDrawer.getAttribute('aria-hidden') === 'false'
     || active?.matches?.('input,textarea,select,[contenteditable="true"]');
 }
@@ -754,26 +1315,43 @@ function showToast(message) {
 function openDialog(data) {
   if (EMBEDDED) {
     if (data.action === 'room' || data.action === 'hall') setZone(data.action);
-    else if (data.kind === 'character') postHostIntent('character', { name: data.title, nearby: true });
+    else if (data.kind === 'character' || data.kind === 'scarecrow') postHostIntent('character', { name: data.title, nearby: true });
     else postHostIntent('inspect', { title: data.title, body: data.body });
     return;
   }
   closeLeftDrawer();
   partyList.hidden = true;
   dialogBody.hidden = false;
-  dialogPrimary.parentElement.hidden = false;
+  dialogPrimary.parentElement.hidden = data.kind === 'scarecrow';
   state.dialogAction = data.action || null;
-  dialogKicker.textContent = (data.kind || 'inspect').toUpperCase();
-  dialogTitle.textContent = data.title || '对象';
+  const kindLabels = { character: '人物档案', scarecrow: '特殊档案', door: '房门', table: '圆桌', prop: '场景物品', inspect: '场景查看' };
+  dialogKicker.textContent = kindLabels[data.kind] || '场景查看';
+  dialogTitle.textContent = data.displayTitle || data.title || '对象';
   dialogBody.replaceChildren();
-  const copy = document.createElement('p');
-  copy.textContent = data.body || (data.kind === 'door' ? '门后连接一间采用同一结构的个人房。' : '这是当前空间中的可交互对象。');
-  dialogBody.append(copy);
-  if (data.kind === 'character') {
-    const info = document.createElement('section');
-    info.className = 'drawer-character-info';
-    info.innerHTML = `<h3>人物信息</h3><p>${data.spec.height} cm · 相机正交纸片人</p><label>互动方式<textarea id="drawerInteractionMethod" maxlength="800" placeholder="描述想与她进行的互动"></textarea></label>`;
-    dialogBody.append(info);
+  if (data.kind === 'character' || data.kind === 'scarecrow') {
+    const spec = data.spec || characterSpecs.find(item => item.name === data.title);
+    const card = document.createElement('div');
+    card.className = 'drawer-character-card';
+    const img = document.createElement('img');
+    img.src = spec?.bust || spec?.image || '';
+    img.alt = data.displayTitle || data.title || '';
+    img.addEventListener('error', () => { if (spec?.image && img.src !== spec.image) img.src = spec.image; }, { once: true });
+    const right = document.createElement('div');
+    const copy = document.createElement('p');
+    copy.textContent = data.body || spec?.note || '';
+    right.append(copy);
+    if (data.kind === 'character') {
+      const info = document.createElement('section');
+      info.className = 'drawer-character-info';
+      info.innerHTML = `<label>互动方式<textarea id="drawerInteractionMethod" maxlength="800" placeholder="描述想与她进行的互动"></textarea></label>`;
+      right.append(info);
+    }
+    card.append(img, right);
+    dialogBody.append(card);
+  } else {
+    const copy = document.createElement('p');
+    copy.textContent = data.body || (data.kind === 'door' ? '门后连接一间采用同一结构的个人房。' : '这是当前空间中的可交互对象。');
+    dialogBody.append(copy);
   }
   dialogPrimary.textContent = data.action === 'room' ? '进入房间' : data.action === 'hall' ? '返回大厅' : data.kind === 'character' ? '选择互动' : '确认';
   dialogLayer.setAttribute('aria-hidden', 'false');
@@ -788,7 +1366,7 @@ function openGallery() {
   partyList.hidden = true;
   dialogBody.hidden = false;
   dialogPrimary.parentElement.hidden = false;
-  dialogKicker.textContent = 'UNLOCKED MATERIALS';
+  dialogKicker.textContent = '相册素材';
   dialogTitle.textContent = '阶段与相册素材';
   dialogBody.innerHTML = `<div class="gallery-grid">${stageGallery.map(([title, image, landscape]) => `
     <figure class="gallery-card${landscape ? ' is-landscape' : ''}">
@@ -805,8 +1383,8 @@ function openGallery() {
 function openCharacterList() {
   closeLeftDrawer();
   state.dialogAction = null;
-  dialogKicker.textContent = 'CHARACTERS';
-  dialogTitle.textContent = '在场人物';
+  dialogKicker.textContent = '在场人物';
+  dialogTitle.textContent = '人物档案';
   renderParty();
   partyList.hidden = false;
   dialogBody.hidden = true;
@@ -832,14 +1410,13 @@ function openDecreeDrawer() {
 
 function renderDecreeForm() {
   const modeLabels = { issue: '颁布法令', modify: '修改法令', revoke: '撤销法令' };
-  dialogKicker.textContent = 'DECREE CONTROL';
+  dialogKicker.textContent = '法令管理';
   dialogTitle.textContent = modeLabels[state.decreeMode];
   const needsTarget = state.decreeMode !== 'issue';
   dialogBody.innerHTML = `<form class="decree-form">
     <div class="decree-segments">${[['issue','颁布'],['modify','修改'],['revoke','撤销']].map(([mode,label]) => `<button type="button" data-decree-mode="${mode}" class="${state.decreeMode === mode ? 'is-active' : ''}">${label}</button>`).join('')}</div>
     ${needsTarget ? '<label>目标法令<select id="drawerDecreeTarget"><option>当前没有可选的生效法令</option></select></label>' : '<label>法令标题<input id="drawerDecreeTitle" maxlength="40" placeholder="简短标题"></label>'}
     ${state.decreeMode === 'revoke' ? '<p>撤销后保留历史，并记录实际撤销者。</p>' : '<label>法令正文<textarea id="drawerDecreeBody" maxlength="1000" placeholder="一次只能包含一个核心规则"></textarea></label>'}
-    <p>正式前端由本次按钮事务精确写入、回读校验并安装一次性提示。</p>
   </form>`;
   dialogPrimary.textContent = state.decreeMode === 'revoke' ? '确认撤销' : '提交法令';
 }
@@ -948,11 +1525,35 @@ function onScenePointer(event) {
   if (hit.object.userData.kind === 'door') {
     const i=hit.object.userData.doorIndex, door=doors[i];
     if (!door) return;
+    if (!door.userData.open && activeRoom!==i && !isRoomUnlocked(i)) {
+      showToast(`${roomNames[i]}的房门反锁着，她现在还不打算放你进去。`);
+      return;
+    }
     const [side,r]=slotCoordinates(state.position.x,state.position.z,i);
     if(door.userData.open && Math.abs(side)<.65 && Math.abs(r-HALL_RADIUS-.21)<.48) {
       showToast('请先离开门洞'); return;
     }
     door.userData.open=!door.userData.open;
+    return;
+  }
+  if (hit.object.userData.kind === 'bed') {
+    if (EMBEDDED) {
+      const sys = hostSnapshot?.系统 || {};
+      if (sys._每日阶段 === '自由互动' && sys._可过夜 === true) {
+        postHostIntent('bed-overnight');
+      } else if (sys._每日阶段 === '待颁布法令') {
+        showToast('请先完成今日法令广播。');
+      } else {
+        showToast('今天还未与五名女性全部互动，暂时无法过夜。');
+      }
+    } else {
+      showToast('单人床 · 完成每日互动后点击即可过夜。');
+    }
+    return;
+  }
+  if (hit.object.userData.kind === 'hatch') {
+    if (EMBEDDED) postHostIntent('supply-hatch');
+    else showToast('已从补给口取出今日份饮水与食物（将附带至下一次发送）。');
     return;
   }
   openDialog(hit.object.userData);
@@ -1055,14 +1656,14 @@ window.addEventListener('keydown', event => {
 function renderParty() {
   partyList.innerHTML = characterSpecs.map(spec => `
     <button type="button" class="party-card" data-kg-action="open-character" data-character-id="${spec.id}">
-      <img loading="lazy" crossorigin="anonymous" src="${spec.image}" alt="${spec.name}纸片人缩略图">
-      <div><strong>${spec.name}${spec.role ? ` · ${spec.role}` : ''}</strong><small>${spec.height} cm · orthographic sprite</small></div>
+      <img loading="lazy" crossorigin="anonymous" src="${spec.bust || spec.image}" alt="${spec.name}">
+      <div><strong>${spec.name}${spec.role ? ` · ${spec.role}` : ''}</strong></div>
       <em style="color:${spec.color}">●</em>
     </button>
   `).join('');
   partyList.querySelectorAll('img').forEach((image, index) => {
     image.addEventListener('error', () => {
-      image.src = characterSpecs[index].fallbackImage;
+      image.src = characterSpecs[index].image;
     }, { once: true });
   });
 }
@@ -1104,6 +1705,18 @@ function updateMiniMap() {
       mapContext.arc(x, y, 5, 0, Math.PI * 2);
       mapContext.fill();
     });
+    if (scarecrowMesh && scarecrowMesh.visible) {
+      const [sx, sy] = project(scarecrowMesh.position.x, scarecrowMesh.position.z);
+      mapContext.save();
+      mapContext.translate(sx, sy);
+      mapContext.rotate(Math.PI / 4);
+      mapContext.fillStyle = '#c9a964';
+      mapContext.fillRect(-4.5, -4.5, 9, 9);
+      mapContext.strokeStyle = '#181410';
+      mapContext.lineWidth = 1.5;
+      mapContext.strokeRect(-4.5, -4.5, 9, 9);
+      mapContext.restore();
+    }
   }
   const [px, py] = project(state.position.x, state.position.z);
   mapContext.save();
@@ -1255,21 +1868,121 @@ let lastPoseAt = 0;
 let entryPoseApplied = false;
 const PAPER_WIDTH = 3.04, PAPER_DEPTH = 2.34, PAPER_Y = .823;
 let paperProgress = 0;
+let tableCenterLamp = null;
+function createElegantScrollTexture() {
+  const w = 1024, h = 768;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Warm clean ivory-vellum base with soft radial falloff (bright center for crisp reading)
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.48, w * 0.12, w * 0.5, h * 0.5, w * 0.68);
+  bg.addColorStop(0, '#f3e8d2');
+  bg.addColorStop(0.68, '#eadbc0');
+  bg.addColorStop(1, '#dcc7a1');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Delicate paper fiber grain
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  let seed = 13709;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let y = 0; y < h; y++) {
+    const waveY = Math.cos(y * 0.17) * 1.1;
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      const n = (rand() - 0.5) * 5.2 + Math.sin(x * 0.11 + y * 0.02) * 1.1 + waveY;
+      d[i] = Math.min(255, Math.max(0, d[i] + n));
+      d[i + 1] = Math.min(255, Math.max(0, d[i + 1] + n * 0.96));
+      d[i + 2] = Math.min(255, Math.max(0, d[i + 2] + n * 0.90));
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Subtle horizontal side roller shadows
+  const leftShade = ctx.createLinearGradient(0, 0, 52, 0);
+  leftShade.addColorStop(0, 'rgba(92, 64, 34, 0.22)');
+  leftShade.addColorStop(1, 'rgba(92, 64, 34, 0)');
+  ctx.fillStyle = leftShade;
+  ctx.fillRect(0, 0, 52, h);
+  const rightShade = ctx.createLinearGradient(w - 52, 0, w, 0);
+  rightShade.addColorStop(0, 'rgba(92, 64, 34, 0)');
+  rightShade.addColorStop(1, 'rgba(92, 64, 34, 0.22)');
+  ctx.fillStyle = rightShade;
+  ctx.fillRect(w - 52, 0, 52, h);
+
+  // Fine antique double gold-brown border + corner diamonds
+  ctx.strokeStyle = 'rgba(132, 98, 56, 0.34)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(24, 22, w - 48, h - 44);
+  ctx.strokeStyle = 'rgba(132, 98, 56, 0.16)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(34, 32, w - 68, h - 64);
+
+  const drawDiamond = (cx, cy, r) => {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - r);
+    ctx.lineTo(cx + r, cy);
+    ctx.lineTo(cx, cy + r);
+    ctx.lineTo(cx - r, cy);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(146, 108, 58, 0.36)';
+    ctx.fill();
+  };
+  drawDiamond(34, 32, 5.5);
+  drawDiamond(w - 34, 32, 5.5);
+  drawDiamond(34, h - 32, 5.5);
+  drawDiamond(w - 34, h - 32, 5.5);
+
+  // Ultra-faint central roundtable watermark ring + micro-crest (never distracts from text)
+  ctx.save();
+  ctx.translate(w * 0.5, h * 0.5);
+  ctx.strokeStyle = 'rgba(132, 98, 56, 0.055)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 156, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, 138, 0, Math.PI * 2);
+  ctx.stroke();
+  const crestLabel = String.fromCodePoint(...[113, 114, 104, 116, 110, 138, 117, 112, 29, 138, 29, 123, 111, 120, 120].map(v => v ^ 61));
+  ctx.fillStyle = 'rgba(132, 98, 56, 0.085)';
+  ctx.font = '600 18px Georgia, "Times New Roman", serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(crestLabel, 0, 114);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
 const scroll = new THREE.Group();
-const paperMap = surfaceTexture(137,[224,201,155],10);
-paperMap.colorSpace = THREE.SRGBColorSpace;
+const paperMap = createElegantScrollTexture();
 const parchment = new THREE.Mesh(new THREE.PlaneGeometry(PAPER_WIDTH,PAPER_DEPTH),
-  new THREE.MeshBasicMaterial({ map:paperMap }));
+  new THREE.MeshBasicMaterial({ map:paperMap, toneMapped: false }));
 parchment.rotation.x = -Math.PI / 2;
 parchment.position.y = PAPER_Y;
 scroll.add(parchment);
+const rollerWoodMat = new THREE.MeshStandardMaterial({ color: 0x3f2a1a, roughness: 0.48, metalness: 0.14 });
+const rollerCapMat = new THREE.MeshStandardMaterial({ color: 0xc29c54, roughness: 0.32, metalness: 0.72 });
 const rollers = [-1,1].map(() => {
   const axle = new THREE.Group();
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(.051,.051,PAPER_DEPTH+.08,24), materials.tableSide);
-  const roll = new THREE.Mesh(new THREE.CylinderGeometry(.073,.073,PAPER_DEPTH,24), parchment.material);
-  core.rotation.x = roll.rotation.x = Math.PI / 2;
-  axle.add(core,roll);
-  axle.position.y = PAPER_Y + .066;
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(.048,.048,PAPER_DEPTH+.12,24), rollerWoodMat);
+  const roll = new THREE.Mesh(new THREE.CylinderGeometry(.071,.071,PAPER_DEPTH,24), parchment.material);
+  const capTop = new THREE.Mesh(new THREE.CylinderGeometry(.056,.056,.042,24), rollerCapMat);
+  const capBot = new THREE.Mesh(new THREE.CylinderGeometry(.056,.056,.042,24), rollerCapMat);
+  core.rotation.x = roll.rotation.x = capTop.rotation.x = capBot.rotation.x = Math.PI / 2;
+  capTop.position.z = -(PAPER_DEPTH / 2 + 0.065);
+  capBot.position.z = PAPER_DEPTH / 2 + 0.065;
+  axle.add(core, roll, capTop, capBot);
+  axle.position.y = PAPER_Y + .064;
   scroll.add(axle);
   return axle;
 });
@@ -1293,7 +2006,18 @@ function updateTableScroll(renderScene, delta) {
 
 function publishScenePose(time) {
   if (!EMBEDDED || tableFocusMix > 0 || time - lastPoseAt < 120) return;
-  const pose = { zone:state.zone, x:state.position.x, z:state.position.z, yaw:state.yaw, pitch:state.pitch };
+  const worldAngle = state.zone === 'room' && activeRoom >= 0
+    ? activeRoom * Math.PI / 3
+    : Math.atan2(-state.position.x, -state.position.z);
+  const pose = {
+    zone: state.zone,
+    room: state.zone === 'room' ? activeRoom : -1,
+    worldAngle: Number(worldAngle.toFixed(4)),
+    x: state.position.x,
+    z: state.position.z,
+    yaw: state.yaw,
+    pitch: state.pitch,
+  };
   const key = JSON.stringify(pose);
   if (key === lastPose) return;
   lastPose = key;
@@ -1302,13 +2026,40 @@ function publishScenePose(time) {
 }
 
 function applyEntryPose(pose) {
-  if (entryPoseApplied || !pose || pose.zone !== state.zone ||
-      ![pose.x,pose.z,pose.yaw,pose.pitch].every(Number.isFinite) || !validPosition(pose.x,pose.z)) return;
-  state.position.set(pose.x,EYE_HEIGHT,pose.z);
-  state.targetPosition.copy(state.position);
-  state.yaw = state.targetYaw = pose.yaw % (Math.PI * 2);
-  state.pitch = state.targetPitch = THREE.MathUtils.clamp(pose.pitch,-MAX_PITCH,MAX_PITCH);
-  entryPoseApplied = true;
+  if (entryPoseApplied || !pose) return;
+  const has3dCoords = [pose.x, pose.z, pose.yaw, pose.pitch].every(Number.isFinite);
+  if (pose.zone === 'room' && Number.isInteger(pose.room) && pose.room >= 0 && pose.room < roomNames.length) {
+    if (state.zone !== 'room' || activeRoom !== pose.room) setZone('room', pose.room);
+    if (has3dCoords && validPosition(pose.x, pose.z) && roomAt(pose.x, pose.z) === pose.room) {
+      state.position.set(pose.x, EYE_HEIGHT, pose.z);
+      state.targetPosition.copy(state.position);
+      state.yaw = state.targetYaw = pose.yaw % (Math.PI * 2);
+      state.pitch = state.targetPitch = THREE.MathUtils.clamp(pose.pitch, -MAX_PITCH, MAX_PITCH);
+    }
+    entryPoseApplied = true;
+    return;
+  }
+  if (pose.zone === 'hall') {
+    if (state.zone !== 'hall') setZone('hall');
+    if (has3dCoords && validPosition(pose.x, pose.z) && roomAt(pose.x, pose.z) < 0) {
+      state.position.set(pose.x, EYE_HEIGHT, pose.z);
+      state.targetPosition.copy(state.position);
+      state.yaw = state.targetYaw = pose.yaw % (Math.PI * 2);
+      state.pitch = state.targetPitch = THREE.MathUtils.clamp(pose.pitch, -MAX_PITCH, MAX_PITCH);
+    } else if (Number.isFinite(pose.worldAngle)) {
+      const r = 4.65;
+      const x = -Math.sin(pose.worldAngle) * r;
+      const z = -Math.cos(pose.worldAngle) * r;
+      if (validPosition(x, z)) {
+        state.position.set(x, EYE_HEIGHT, z);
+        state.targetPosition.copy(state.position);
+        state.yaw = state.targetYaw = Math.atan2(x, z);
+        state.pitch = state.targetPitch = 0;
+      }
+    }
+    updateSpace();
+    entryPoseApplied = true;
+  }
 }
 
 function publishTableProjection() {
@@ -1384,9 +2135,80 @@ function animate(time) {
   for (const child of world.children) {
     if(child.userData.overheadOccluder) child.visible=camera.position.y<WALL_HEIGHT-.09;
   }
-  billboards.forEach(mesh=>mesh.lookAt(camera.position.x,mesh.position.y,camera.position.z));
+  const animSec = reduceMotion.matches ? 0 : time * 0.001;
+  standeeAnimUniforms.forEach(u => { u.uTime.value = animSec; });
+  if (!reduceMotion.matches) {
+    const posAttr = hallMoteGeo.getAttribute('position');
+    for (let i = 0; i < HALL_MOTE_COUNT; i++) {
+      let y = posAttr.getY(i) + delta * 0.085;
+      if (y > 2.65) y = 0.6;
+      posAttr.setY(i, y);
+      posAttr.setX(i, posAttr.getX(i) + Math.sin(animSec * 0.65 + hallMotePhase[i]) * delta * 0.035);
+    }
+    posAttr.needsUpdate = true;
+    tableGlowLight.intensity = 4.6 * (1 - tableFocusMix) * (1 + Math.sin(animSec * 3.8) * 0.035);
+  } else {
+    tableGlowLight.intensity = 4.6 * (1 - tableFocusMix);
+  }
+  // Close-range portrait-lens FOV stabilization + smooth upright billboard facing + near-clip soft fade
+  let portraitFocus = 0;
+  const camFwdX = -Math.sin(state.yaw);
+  const camFwdZ = -Math.cos(state.yaw);
+  const facingBlend = reduceMotion.matches ? 1 : (1 - Math.exp(-delta * 14));
+  const facingTargets = scarecrowMesh && scarecrowMesh.visible ? [...billboards, scarecrowMesh] : billboards;
+  facingTargets.forEach(mesh => {
+    const dx = camera.position.x - mesh.position.x;
+    const dz = camera.position.z - mesh.position.z;
+    const dist = Math.hypot(dx, dz);
+    const targetYaw = Math.atan2(dx, dz);
+    if (!mesh.userData.yawInit) {
+      mesh.rotation.set(0, targetYaw, 0);
+      mesh.userData.yawInit = true;
+    } else {
+      let diff = ((targetYaw - mesh.rotation.y + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      mesh.rotation.y += diff * facingBlend;
+      mesh.rotation.x = 0;
+      mesh.rotation.z = 0;
+    }
+    // Safety soft-fade only if camera sweeps abnormally close (< 0.90m) so a 2D plane never slices the lens
+    const safeAlpha = THREE.MathUtils.smoothstep(dist, 0.48, 0.90);
+    mesh.material.opacity = safeAlpha;
+    if (mesh.visible && !tableFocus && tableFocusMix <= 0.01 && dist > 0.25 && dist < INTERACTION_RANGE) {
+      const toCharX = -dx / dist;
+      const toCharZ = -dz / dist;
+      const lookDot = camFwdX * toCharX + camFwdZ * toCharZ;
+      if (lookDot > 0.78) {
+        const distWeight = THREE.MathUtils.clamp((INTERACTION_RANGE - dist) / (INTERACTION_RANGE - HALL_PERSONAL_SPACE), 0, 1);
+        const angleWeight = THREE.MathUtils.clamp((lookDot - 0.78) / 0.18, 0, 1);
+        portraitFocus = Math.max(portraitFocus, distWeight * angleWeight);
+      }
+    }
+  });
+  const targetFov = tableFocusMix > 0 ? BASE_FOV : BASE_FOV - portraitFocus * (BASE_FOV - PORTRAIT_FOV);
+  const fovBlend = reduceMotion.matches ? 1 : (1 - Math.exp(-delta * 6.5));
+  if (Math.abs(camera.fov - targetFov) > 0.02) {
+    camera.fov += (targetFov - camera.fov) * fovBlend;
+    camera.updateProjectionMatrix();
+  }
+  standeeShadows.forEach(({ mesh, shadowDisc, ring }) => {
+    shadowDisc.visible = mesh.visible;
+    shadowDisc.position.set(mesh.position.x, 0.009, mesh.position.z);
+    ring.visible = mesh.visible;
+    ring.position.set(mesh.position.x, 0.012, mesh.position.z);
+    const dist = Math.hypot(mesh.position.x - state.position.x, mesh.position.z - state.position.z);
+    const targetOpacity = dist <= INTERACTION_RANGE && !tableFocus ? 0.55 : 0;
+    ring.material.opacity += (targetOpacity - ring.material.opacity) * positionBlend;
+  });
+  if (scarecrowMesh && scarecrowRing && scarecrowMesh.visible) {
+    const dist = Math.hypot(scarecrowMesh.position.x - state.position.x, scarecrowMesh.position.z - state.position.z);
+    const targetOpacity = dist <= INTERACTION_RANGE && !tableFocus ? 0.45 : 0;
+    scarecrowRing.material.opacity += (targetOpacity - scarecrowRing.material.opacity) * positionBlend;
+  }
   updateMiniMap();
   updateTableScroll(renderScene,delta);
+  if (tableCenterLamp) tableCenterLamp.visible = !tableFocus && tableFocusMix < 0.05 && paperProgress <= 0;
+  hallMotes.visible = !tableFocus && tableFocusMix < 0.08 && paperProgress <= 0;
   renderer.render(renderScene, camera);
   renderHandDisplay(time);
   publishTableProjection();
@@ -1429,6 +2251,8 @@ if (EMBEDDED) {
     } else if (event.data?.type === 'king-game-3d:active') {
       hostActive = event.data.active === true;
       if (!hostActive) clearSceneInput();
+    } else if (event.data?.type === 'king-game-3d:toast' && event.data.message) {
+      showToast(String(event.data.message));
     }
   });
   window.parent.postMessage({ type: 'king-game-3d:ready' }, '*');

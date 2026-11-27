@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>国王游戏 · 八方像素 3D</title>
+  <link rel="stylesheet" href="./styles.css?v=pixel-hd2d-10">
+</head>
+<body>
+  <div id="kg-game" class="kg-game kg-pixel-hd2d" data-project-id="king-game" data-scene-style="pixel" data-demo-version="1.0.0">
+    <main class="scene-shell" aria-label="国王游戏像素场景">
+      <div id="viewport" class="viewport scene-viewport" tabindex="0" aria-label="像素密室场景：轻按 A/D 切换房间位，长按连续绕桌，按 E 进入靠近的房间">
+        <div class="loading" id="loadingState">
+          <div class="octo-diamond" aria-hidden="true"></div>
+          <span>正在进入密室…</span>
+        </div>
+
+        <header class="scene-hud">
+          <div class="octo-banner">
+            <p class="eyebrow">国王游戏</p>
+            <strong id="zoneLabel">中央大厅</strong>
+            <span id="locationTag">圆桌回廊 · 靠近 你的房间</span>
+          </div>
+          <div class="scene-top-right">
+            <div class="octo-clock scene-clock">
+              <span>第 1 日</span>
+              <b>08:25</b>
+              <button type="button" class="scene-phase-pill host-only" id="phasePill" data-kg-action="open-decree" hidden>待颁布法令 →</button>
+            </div>
+            <div class="scene-map-tools">
+              <button type="button" class="scene-chat-button host-only" data-kg-action="table-chat">聊天</button>
+              <canvas id="miniMap" class="mini-map" width="220" height="220" aria-label="俯视像素小地图"></canvas>
+            </div>
+          </div>
+        </header>
+
+        <section class="story-gate host-only" id="storyGate" aria-live="polite" hidden>
+          <div class="story-gate-card">
+            <p class="story-gate-kicker" id="storyGateKicker">第 1 日 · 房门锁闭</p>
+            <h3 class="story-gate-title" id="storyGateTitle">等待今日法令广播</h3>
+            <p class="story-gate-desc" id="storyGateDesc">法令广播前房门保持锁闭，请先推进今日法令。</p>
+            <button type="button" class="story-gate-btn" id="storyGateBtn" data-kg-action="open-decree">▶ 启动今日法令广播</button>
+            <div class="story-gate-links" id="storyGateLinks">
+              <button type="button" data-kg-action="open-rules">查看已有法令</button>
+              <button type="button" data-kg-action="open-character-list">查看人物档案</button>
+            </div>
+          </div>
+        </section>
+
+        <details class="scene-menu-fallback">
+          <summary>场景菜单</summary>
+          <nav class="scene-rail is-left" aria-label="法令与物品">
+            <button type="button" data-kg-action="open-rules"><span>律</span><small>已有法令</small></button>
+            <button type="button" data-kg-action="open-items"><span>物</span><small>法令物品</small></button>
+            <button type="button" data-kg-action="toggle-hints" class="standalone-only"><span>键</span><small>操作提示</small></button>
+            <button type="button" data-kg-action="settings" class="host-only"><span>⚙</span><small>设置</small></button>
+          </nav>
+          <nav class="scene-rail is-right" aria-label="人物与操作">
+            <button type="button" data-kg-action="open-character-list"><span>人</span><small>人物档案</small></button>
+            <button type="button" data-kg-action="open-decree"><span>令</span><small>颁布法令</small></button>
+            <button type="button" data-kg-action="open-actions" class="host-only"><span>入</span><small>自定义行动</small></button>
+            <button type="button" data-kg-action="forced-compliance" class="host-only" hidden><span>律</span><small>法令履行修正</small></button>
+            <button type="button" data-kg-action="overnight" class="host-only" hidden><span>→</span><small>过夜</small></button>
+          </nav>
+        </details>
+
+        <div id="hoverLabel" class="octo-hover-label" hidden>
+          <i class="octo-hover-dot"></i>
+          <span id="hoverLabelText">林安</span>
+        </div>
+
+        <section class="octo-dock" aria-label="房间位置与移动">
+          <div id="roomPrompt" class="octo-room-prompt">
+            <div class="octo-room-meta">
+              <i id="roomCrest" class="octo-crest" aria-hidden="true"></i>
+              <div>
+                <small id="roomPromptKicker">靠近房门</small>
+                <strong id="roomPromptName">林安的房间</strong>
+              </div>
+              <span id="roomOccupants" class="octo-occupants" hidden></span>
+            </div>
+            <button type="button" id="roomActionBtn" class="octo-enter-btn" data-kg-action="room-portal">
+              <kbd>E</kbd><span id="roomActionText">进入房间</span>
+            </button>
+          </div>
+
+          <div id="orbitBar" class="octo-orbit-bar" aria-label="绕圆桌六个房间位置">
+            <button type="button" class="octo-step-btn" data-kg-hold="left" aria-label="向左绕桌（轻按切档，长按连续）">
+              <span>◀</span><small>A</small>
+            </button>
+            <div id="roomPips" class="octo-room-pips" role="tablist" aria-label="六个房间位置"></div>
+            <button type="button" class="octo-step-btn" data-kg-hold="right" aria-label="向右绕桌（轻按切档，长按连续）">
+              <span>▶</span><small>D</small>
+            </button>
+          </div>
+
+          <div class="hintbar scene-hintbar" id="sceneHintbar">
+            <span><kbd>A</kbd><kbd>D</kbd> 轻按切位 · 长按环绕</span>
+            <span><kbd>E</kbd> 进出靠近的房间</span>
+            <span>点击人物查看档案与互动 · 点击圆桌展开聊天</span>
+          </div>
+        </section>
+
+        <div class="room-transition-veil" id="transitionVeil" aria-hidden="true"></div>
+      </div>
+    </main>
+
+    <div class="drawer-scrim" id="drawerScrim" data-kg-action="close-drawers" aria-hidden="true"></div>
+    <aside id="leftDrawer" class="scene-drawer is-left" aria-hidden="true" aria-labelledby="leftDrawerTitle">
+      <header class="drawer-head">
+        <div><p class="eyebrow">密室记录</p><h2 id="leftDrawerTitle">已有法令</h2></div>
+        <button type="button" data-kg-action="close-left-drawer" aria-label="关闭左侧面板">×</button>
+      </header>
+      <div id="leftDrawerBody" class="drawer-body"></div>
+    </aside>
+
+    <aside id="dialogLayer" class="scene-drawer is-right" aria-hidden="true" aria-labelledby="dialogTitle">
+      <header class="drawer-head">
+        <div><p class="eyebrow" id="dialogKicker">人物档案</p><h2 id="dialogTitle">人物</h2></div>
+        <button type="button" class="dialog-close" data-kg-action="close-dialog" aria-label="关闭右侧面板">×</button>
+      </header>
+      <div id="partyList" class="party-list drawer-party-list"></div>
+      <div id="dialogBody" class="dialog-body drawer-body"></div>
+      <div class="dialog-actions drawer-actions">
+        <button type="button" class="secondary" data-kg-action="close-dialog">收回面板</button>
+        <button type="button" class="primary" id="dialogPrimary" data-kg-action="dialog-primary">选择互动</button>
+      </div>
+    </aside>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+  <script type="module" src="./game.js?v=pixel-hd2d-13"></script>
+</body>
+</html>
